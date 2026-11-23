@@ -3,6 +3,11 @@
 import { motion } from "framer-motion";
 import React, { useEffect, useRef } from "react";
 
+const DEFAULT_COLORS = [
+   "#0A0A0A", "#2979FF", "#FF80AB", "#FF6D00", "#FFD600", "#00E676", "#3D5AFE",
+];
+const DEFAULT_STOPS = [35, 50, 60, 70, 80, 90, 100];
+
 interface AnimatedGradientBackgroundProps {
    /** 
     * Initial size of the radial gradient, defining the starting width. 
@@ -77,16 +82,8 @@ interface AnimatedGradientBackgroundProps {
 const AnimatedGradientBackground: React.FC<AnimatedGradientBackgroundProps> = ({
    startingGap = 125,
    Breathing = false,
-   gradientColors = [
-      "#0A0A0A",
-      "#2979FF",
-      "#FF80AB",
-      "#FF6D00",
-      "#FFD600",
-      "#00E676",
-      "#3D5AFE"
-   ],
-   gradientStops = [35, 50, 60, 70, 80, 90, 100],
+   gradientColors = DEFAULT_COLORS,
+   gradientStops = DEFAULT_STOPS,
    animationSpeed = 0.02,
    breathingRange = 5,
    containerStyle = {},
@@ -108,33 +105,58 @@ const AnimatedGradientBackground: React.FC<AnimatedGradientBackgroundProps> = ({
    const containerRef = useRef<HTMLDivElement | null>(null);
 
    useEffect(() => {
-      let animationFrame: number;
+      const container = containerRef.current;
+      if (!container) return;
+      let animationFrame = 0;
       let width = startingGap;
       let directionWidth = 1;
+      const gradientStopsString = gradientStops
+         .map((stop, index) => `${gradientColors[index]} ${stop}%`)
+         .join(", ");
+
+      const draw = () => {
+         container.style.background = `radial-gradient(${width}% ${width + topOffset}% at 50% 20%, ${gradientStopsString})`;
+      };
+
+      draw();
+      if (!Breathing || animationSpeed <= 0 || breathingRange <= 0) return;
+
+      const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let visible = false;
 
       const animateGradient = () => {
          if (width >= startingGap + breathingRange) directionWidth = -1;
          if (width <= startingGap - breathingRange) directionWidth = 1;
 
-         if (!Breathing) directionWidth = 0;
          width += directionWidth * animationSpeed;
-
-         const gradientStopsString = gradientStops
-            .map((stop, index) => `${gradientColors[index]} ${stop}%`)
-            .join(", ");
-
-         const gradient = `radial-gradient(${width}% ${width + topOffset}% at 50% 20%, ${gradientStopsString})`;
-
-         if (containerRef.current) {
-            containerRef.current.style.background = gradient;
-         }
-
+         draw();
          animationFrame = requestAnimationFrame(animateGradient);
       };
 
-      animationFrame = requestAnimationFrame(animateGradient);
+      const stop = () => {
+         cancelAnimationFrame(animationFrame);
+         animationFrame = 0;
+      };
+      const sync = () => {
+         stop();
+         if (visible && !document.hidden && !preference.matches) {
+            animationFrame = requestAnimationFrame(animateGradient);
+         }
+      };
+      const observer = new IntersectionObserver(([entry]) => {
+         visible = entry.isIntersecting;
+         sync();
+      });
+      observer.observe(container);
+      document.addEventListener("visibilitychange", sync);
+      preference.addEventListener("change", sync);
 
-      return () => cancelAnimationFrame(animationFrame); // Cleanup animation
+      return () => {
+         stop();
+         observer.disconnect();
+         document.removeEventListener("visibilitychange", sync);
+         preference.removeEventListener("change", sync);
+      };
    }, [startingGap, Breathing, gradientColors, gradientStops, animationSpeed, breathingRange, topOffset]);
 
    return (

@@ -24,7 +24,7 @@ Principais recursos:
 
 | Camada | Tecnologias |
 | --- | --- |
-| Aplicação | Next.js 14, React 18, TypeScript |
+| Aplicação | Next.js 16, React 18, TypeScript |
 | Estilos | Tailwind CSS 3, CSS Modules, CSS custom properties |
 | Movimento | Motion, Framer Motion e animações CSS |
 | Visual WebGL | OGL |
@@ -119,7 +119,7 @@ npm run dev -- -p 4312
 | `npm run lint` | Executa as regras do ESLint para Next.js |
 | `npm run typecheck` | Valida os tipos sem gerar arquivos |
 | `npm run build` | Gera o build otimizado de produção |
-| `npm run check` | Executa typecheck e build em sequência |
+| `npm run check` | Executa typecheck, ESLint e build em sequência |
 | `npm run start` | Serve o build de produção na porta 3012 |
 
 ## Variáveis de ambiente
@@ -199,6 +199,20 @@ curl -I https://diegocodes.com.br/cv
 Confirme `Cache-Control` com `private` e `no-store` nas páginas. No Network do navegador, os arquivos CSS referenciados devem responder `200` com `Content-Type: text/css`. Um HTML antigo com `x-hcdn-cache-status: HIT` e CSS com `404` indica que ainda há cache antigo na infraestrutura.
 
 Antes de publicar, confirme que a home, o portfólio, `/cv`, o formulário e o download do PDF funcionam em desktop e mobile.
+
+### Consumo de recursos e segurança
+
+O projeto limita a coleta e a geração de páginas do build com `experimental.cpus: 1` e as threads libvips por imagem com `experimental.imgOptConcurrency: 1`. Essas opções são experimentais: reduzem o paralelismo dessas operações, mas não limitam todos os processos e threads do Node.js. O build e a primeira otimização de imagens podem demorar mais. A otimização de imagens continua ativa.
+
+O formulário cancela seus dois timers ao desmontar e bloqueia submissões simultâneas. Os links compartilham o controle da rolagem para cancelar a animação anterior, inclusive ao sair da página. O gradiente opcional desenha apenas uma vez quando `Breathing` está desativado; quando ativo, pausa fora da tela, com a aba oculta ou com movimento reduzido. Esses efeitos rodam no navegador.
+
+As correções de segurança atualizam Next.js e sua configuração ESLint para 16.4.6, Sharp para 0.35.5 e a CLI shadcn para 4.23.0, além das dependências transitivas no lockfile. O override de `minimatch` aplica-se somente a `@ts-morph/common@0.27.0`, usado pela CLI: ele corrige a versão 10 sem substituir o contrato de API da versão 3 utilizada por outros pacotes. A seleção de arquivos por globs e exclusões pelo ts-morph foi verificada. Remova esse override quando a CLI adotar uma versão corrigida dessa dependência.
+
+Não há workers próprios, filas de jobs, `setInterval` ou configuração PM2 versionada. Instalar a CLI e seu SDK MCP não inicia servidores automaticamente. Na hospedagem, confira o comando de inicialização e a quantidade efetiva de instâncias antes de alterar o gerenciador; mantenha o build separado do servidor de produção. A proteção `revalidate = 0` contra HTML antigo da CDN permanece ativa.
+
+As verificações desta atualização usam Node.js 22.23.5. Uma redução quantitativa do consumo exige comparar CPU, memória e processos/threads no servidor antes e depois, com carga equivalente; o teste local não mede a configuração da Hostinger.
+
+Validação em 23 de novembro de 2026: TypeScript, ESLint e build aprovados; auditorias completas e de produção sem vulnerabilidades conhecidas. As verificações locais cobriram concorrência e cancelamento de animações/timers, preferência por movimento reduzido, navegação de projetos, menu mobile, PDF do currículo, imagem otimizada, Open Graph, cabeçalhos de cache e formulário de WhatsApp. As requisições externas do navegador foram bloqueadas para não enviar eventos de teste ao analytics nem mensagens.
 
 ## Convenções do repositório
 

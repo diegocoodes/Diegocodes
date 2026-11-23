@@ -1,6 +1,11 @@
 "use client";
 
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+
+// Shared across links so a second click also cancels another link's animation.
+let cancelActiveScroll: (() => void) | null = null;
 
 type ScrollLinkProps = {
   href: string;
@@ -31,10 +36,21 @@ export default function ScrollLink({
   style,
   tabIndex,
 }: ScrollLinkProps) {
+  const pathname = usePathname();
+  const cancelOwnedScroll = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => cancelOwnedScroll.current?.();
+  }, [pathname]);
+
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.();
 
-    if (!href.startsWith("#")) {
+    if (
+      !href.startsWith("#") ||
+      event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+    ) {
       return;
     }
 
@@ -45,6 +61,7 @@ export default function ScrollLink({
     }
 
     event.preventDefault();
+    cancelActiveScroll?.();
 
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -55,13 +72,21 @@ export default function ScrollLink({
       target.getBoundingClientRect().top + window.scrollY - offset,
     );
 
-    if (prefersReducedMotion) {
+    if (prefersReducedMotion || duration <= 0) {
       window.scrollTo({ top: targetY, behavior: "instant" });
       return;
     }
 
     const distance = targetY - startY;
     const startTime = performance.now();
+    let animationFrame = 0;
+    const cancel = () => {
+      window.cancelAnimationFrame(animationFrame);
+      if (cancelActiveScroll === cancel) cancelActiveScroll = null;
+      if (cancelOwnedScroll.current === cancel) cancelOwnedScroll.current = null;
+    };
+    cancelActiveScroll = cancel;
+    cancelOwnedScroll.current = cancel;
 
     function step(currentTime: number) {
       const elapsed = currentTime - startTime;
@@ -71,11 +96,13 @@ export default function ScrollLink({
       window.scrollTo({ top: startY + distance * eased, behavior: "instant" });
 
       if (progress < 1) {
-        window.requestAnimationFrame(step);
+        animationFrame = window.requestAnimationFrame(step);
+      } else {
+        cancel();
       }
     }
 
-    window.requestAnimationFrame(step);
+    animationFrame = window.requestAnimationFrame(step);
   }
 
   return (

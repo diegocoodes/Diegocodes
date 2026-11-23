@@ -10,7 +10,7 @@ import {
   Send,
 } from "lucide-react";
 import type { FormEvent } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Reveal from "@/components/ui/Reveal";
 import MotionWords from "@/components/ui/MotionWords";
 import { contactConfig } from "@/lib/contact";
@@ -32,6 +32,16 @@ const fieldClassName =
 
 export default function CTAFinal({ whatsappUrl }: CTAFinalProps) {
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
+  const submittingRef = useRef(false);
+  const submitTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    const timers = submitTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.length = 0;
+    };
+  }, []);
 
   const submitLabel =
     submitState === "sending"
@@ -43,7 +53,7 @@ export default function CTAFinal({ whatsappUrl }: CTAFinalProps) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (submitState !== "idle") return;
+    if (submittingRef.current || submitState !== "idle") return;
 
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? "").trim();
@@ -59,15 +69,17 @@ export default function CTAFinal({ whatsappUrl }: CTAFinalProps) {
 
     const destination = createWhatsAppUrl(message);
 
+    submittingRef.current = true;
     setSubmitState("sending");
 
-    window.setTimeout(() => {
-      setSubmitState("ready");
-    }, SUBMIT_READY_DELAY_MS);
-
-    window.setTimeout(() => {
-      window.location.assign(destination);
-    }, WHATSAPP_REDIRECT_DELAY_MS);
+    submitTimersRef.current.push(
+      window.setTimeout(() => {
+        setSubmitState("ready");
+      }, SUBMIT_READY_DELAY_MS),
+      window.setTimeout(() => {
+        window.location.assign(destination);
+      }, WHATSAPP_REDIRECT_DELAY_MS),
+    );
   }
 
   return (
